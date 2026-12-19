@@ -1,61 +1,56 @@
-# Exception Tracking & Seasonal Demand Analysis
+# Pricing Exceptions & Demand Forecasting
 
-A Python project that shows how to monitor a large product catalogue without reviewing it line by line: automated validation rules surface only the records that need attention, and seasonal forecasting shows when demand will peak.
+A Python project showing how to monitor a product catalogue without reviewing it line by line. Rule-based checks surface only the records that need attention, a competitor price index shows where prices drift out of line, and a time-series forecast projects demand.
 
-**Scale:** 40,000+ SKUs across 120 categories, with daily changes.
-
-**Data:** Simulated dataset built to mirror a large retail catalogue.
+**Data:** a public retail pricing dataset of 676 product-month records covering 52 products, monthly from 2017 to 2018, with each product's price alongside three competitor prices.
 
 ---
 
-## The problem
-
-When a catalogue changes every day, manual review doesn't scale. Errors and outliers (missing values, sudden jumps, records out of line with a benchmark) get missed, and planning teams don't see seasonal peaks early enough to prepare stock and budgets.
-
 ## What the project does
 
-### 1. Data validation & exceptions queue
-Rule-based checks in pandas flag:
-- **Missing values** (e.g. blank prices)
-- **Abnormal changes** greater than 20% day on day
-- **Benchmark gaps**, where an item sits more than 5% above the comparison value
+### 1. Data model
+The raw file is split into a **products** dimension table (attributes that don't change) and a **facts** table (monthly price, quantity, competitor prices), a star-schema shape that loads cleanly into Power BI.
 
-Flagged records are written to `exceptions_queue.csv`, so review effort goes only where it is needed.
+### 2. Validation checks
+pandas checks for missing values, duplicate product-month rows, and negative prices or quantities.
 
-**Result:** daily review scope reduced from ~40,000 SKUs to ~50 high-risk items (>99% reduction).
+### 3. Exceptions queue
+Each product-month is flagged if:
+- the price moved more than **20% month on month**, or
+- the price sits more than **5% above** any of the three competitors.
 
-### 2. Index tracking against a benchmark
-A monthly index (own value ÷ best benchmark value), aggregated at SKU and category level, highlights categories drifting out of line.
+Flagged rows are ranked (price jumps first, then the widest competitor gap) and written to `exceptions_queue.csv`, so review effort goes only to the records that need it.
 
-**Result:** flagged at-risk categories, e.g. Garden Tools with an index above 1.10.
+### 4. Competitor price index
+Own price ÷ best competitor price, tracked monthly by category, with a parity line at 1.0 to show which categories are priced above the market.
 
-### 3. Seasonal demand forecasting
-Trend and seasonality decomposition with Holt-Winters (statsmodels) produces baseline demand forecasts and seasonal multipliers by category, to support stock and budget planning.
+### 5. Demand forecast
+Monthly units are aggregated by category and forecast with Holt-Winters exponential smoothing (statsmodels). Seasonal decomposition is applied when a category has at least 24 months of history. The sample category (garden tools, 19 months) uses a trend-only model with a rolling average.
 
-**Result:** projected demand peaks ahead of time, e.g. a December uplift.
-
-### 4. Promotion impact analysis
-Promotion windows are detected as month-on-month drops of 15% or more. Units sold before, during and after each window are compared to weigh volume uplift against margin impact.
-
-**Result:** showed where extra volume did and did not justify the margin given up.
+### 6. Promotion impact
+Promotion windows are detected as month-on-month price drops of 15% or more, then units and a gross-margin proxy are compared before, during and after each window.
 
 ---
 
 ## Tech stack
 - **Python:** pandas, numpy, matplotlib, statsmodels
-- **Jupyter Notebook** for a reproducible ETL and analysis workflow
-- **Star-schema outputs** designed to feed Power BI dashboards
+- **Jupyter Notebook**
+- Star-schema CSV outputs designed to feed **Power BI**
+
+## How to run
+1. Save the dataset as `data/retail_price.csv`.
+2. Open `Pricing.ipynb` and run all cells. Intermediate tables and the exceptions queue are written to `data/`.
 
 ## Files
 | File | Purpose |
 |---|---|
-| `Pricing.ipynb` | Full workflow: validation, exceptions queue, index, forecasting, promotion analysis |
+| `Pricing.ipynb` | Full workflow: data model, validation, exceptions queue, price index, forecast, promotion analysis |
 | `README.md` | This document |
 
 ## Next steps
-- Add cost data (COGS) for accurate margin figures
-- Extend Power BI dashboards with exception alerts and KPI tracking
-- Add data-quality testing (e.g. Great Expectations) and scheduled runs
+- Add cost data (COGS) for true margin figures instead of a proxy
+- Build a Power BI report on the star-schema outputs, with exception alerts
+- Add automated data-quality tests (e.g. Great Expectations) and scheduled runs
 
 ## License
 MIT
